@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -174,7 +174,9 @@ namespace Il2CppInspector
         {
             var types = Assembly
                 .GetExecutingAssembly()
-                .DefinedTypes.Where(x => x.ImplementedInterfaces.Contains(typeof(IFileFormatStream)) && !x.IsGenericTypeDefinition && !x.IsAbstract && !x.IsInterface);
+                .DefinedTypes.Where(x =>
+                    x.ImplementedInterfaces.Contains(typeof(IFileFormatStream)) && !x.IsGenericTypeDefinition && !x.IsAbstract && !x.IsInterface
+                );
 
             // Copy to memory-based stream
             var binaryObjectStream = new BinaryObjectStream();
@@ -222,7 +224,7 @@ namespace Il2CppInspector
             get => IsModified;
             set => IsModified = value;
         }
-        public bool IsModified { get; protected set; } = false;
+        public bool IsModified { get; protected set; }
 
         public uint NumImages { get; protected set; } = 1;
 
@@ -273,18 +275,15 @@ namespace Il2CppInspector
             OnStatusUpdate = statusCallback;
             Position = 0;
 
-            if (Init())
-            {
-                return true;
-            }
-            return false;
+            return Init();
         }
 
         // Confirm file is valid and set up RVA mappings
         protected virtual bool Init() => throw new NotImplementedException();
 
         // Choose an image within the file for multi-architecture binaries
-        public virtual IFileFormatStream this[uint index] => (index == 0) ? this : throw new IndexOutOfRangeException("Binary image index out of bounds");
+        public virtual IFileFormatStream this[uint index] =>
+            (index == 0) ? this : throw new IndexOutOfRangeException("Binary image index out of bounds");
 
         // For images that can be loaded and then tested with Il2CppBinary in multiple ways, get the next possible version of the image
         public virtual IEnumerable<IFileFormatStream> TryNextLoadStrategy()
@@ -399,7 +398,8 @@ namespace Il2CppInspector
 
         public string ReadMappedNullTerminatedString(ulong uiAddr, Encoding encoding = null) => ReadNullTerminatedString(MapVATR(uiAddr), encoding);
 
-        public string ReadMappedFixedLengthString(ulong uiAddr, int length, Encoding encoding = null) => ReadFixedLengthString(MapVATR(uiAddr), length, encoding);
+        public string ReadMappedFixedLengthString(ulong uiAddr, int length, Encoding encoding = null) =>
+            ReadFixedLengthString(MapVATR(uiAddr), length, encoding);
 
         // Read a file format dependent array of words (32 or 64 bits)
         // The primitive mappings in Bin2Object will automatically read a uint if the file is 32-bit
@@ -434,7 +434,7 @@ namespace Il2CppInspector
             where TType : IReadable, new()
         {
             var pointers = ReadMappedUWordArray(addr, count);
-            var builder = ImmutableArray.CreateBuilder<TType>((int)count);
+            var builder = ImmutableArray.CreateBuilder<TType>(count);
             for (long i = 0; i < count; i++)
                 builder.Add(ReadMappedVersionedObject<TType>(pointers[i]));
 

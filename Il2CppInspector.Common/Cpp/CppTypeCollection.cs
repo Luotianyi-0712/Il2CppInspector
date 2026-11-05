@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -33,7 +33,7 @@ namespace Il2CppInspector.Cpp
         // Architecture width in bits (32/64) - to determine pointer sizes
         public int WordSize { get; }
 
-        private Dictionary<string, ComplexValueType> complexTypeMap = new()
+        private readonly Dictionary<string, ComplexValueType> complexTypeMap = new()
         {
             ["struct"] = ComplexValueType.Struct,
             ["union"] = ComplexValueType.Union,
@@ -72,7 +72,10 @@ namespace Il2CppInspector.Cpp
                 throw new ArgumentOutOfRangeException("Architecture word size must be 32 or 64-bit to generate C++ data");
 
             WordSize = wordSize;
-            Types = primitiveTypes.ToDictionary(t => t.Name, t => new CppType(t.Name, t.Size, Math.Min(scalarAlignmentLimit, Math.Max(1, t.SizeBytes))));
+            Types = primitiveTypes.ToDictionary(
+                t => t.Name,
+                t => new CppType(t.Name, t.Size, Math.Min(scalarAlignmentLimit, Math.Max(1, t.SizeBytes)))
+            );
 
             // This is all compiler-dependent, let's hope for the best!
             Add(new CppType("long", longSize));
@@ -99,11 +102,15 @@ namespace Il2CppInspector.Cpp
             using StringReader lines = new(text);
 
             var rgxForwardDecl = new Regex(@"(struct|union)\s+(\S+);");
-            var rgxTypedefAlias = new Regex(@"typedef\s+(?:(struct|union)\s+)?((?:(?:const|volatile|unsigned|signed|struct|union)\s+)*(?:long\s+)?\S+(?:\s*\*)?)\s+(\S+);");
+            var rgxTypedefAlias = new Regex(
+                @"typedef\s+(?:(struct|union)\s+)?((?:(?:const|volatile|unsigned|signed|struct|union)\s+)*(?:long\s+)?\S+(?:\s*\*)?)\s+(\S+);"
+            );
             var rgxTypedefFnPtr = new Regex(@"typedef\s+(?:struct\s+)?" + CppFnPtrType.Regex + ";");
             var rgxDefinition = new Regex(@"^(typedef\s+)?(struct|union|enum)");
             var rgxFieldFnPtr = new Regex(CppFnPtrType.Regex + @";");
-            var rgxField = new Regex(@"^((?:(?:const|volatile|unsigned|signed|struct|enum)\s+)*(?:long\s+)?\S+?\s*(?:\*\s*(?:(?:const|volatile)\s*)?)*)\s*((?:\S|\s*,\s*)+)(?:\s*:\s*([0-9]+))?;");
+            var rgxField = new Regex(
+                @"^((?:(?:const|volatile|unsigned|signed|struct|enum)\s+)*(?:long\s+)?\S+?\s*(?:\*\s*(?:(?:const|volatile)\s*)?)*)\s*((?:\S|\s*,\s*)+)(?:\s*:\s*([0-9]+))?;"
+            );
             var rgxEnumValue = new Regex(@"^\s*([A-Za-z0-9_]+)(?:\s*=\s*(.+?))?,?\s*$");
 
             var rgxCompressPtrs = new Regex(@"\*\s+\*");
@@ -120,10 +127,9 @@ namespace Il2CppInspector.Cpp
             bool inMethod = false;
             bool inTypedef = false;
             var nextEnumValue = 0L;
-            string rawLine,
-                line;
+            string line;
 
-            while ((rawLine = line = lines.ReadLine()) != null)
+            while ((line = lines.ReadLine()) != null)
             {
                 // Remove comments
                 if (line.Contains("//"))
@@ -146,7 +152,7 @@ namespace Il2CppInspector.Cpp
                 line = rgxSingleLineComment.Replace(line, "");
 
                 // Start of multi-line comment?
-                if (line.Contains("/*") && !inComment)
+                if (line.Contains("/*"))
                 {
                     inComment = true;
                     line = line.Substring(0, line.IndexOf("/*"));
@@ -167,7 +173,7 @@ namespace Il2CppInspector.Cpp
                     continue;
                 }
 
-                if (line == "}" && inMethod)
+                if (inMethod)
                 {
                     inMethod = false;
 
@@ -280,7 +286,6 @@ namespace Il2CppInspector.Cpp
                 var typedef = rgxTypedefAlias.Match(line);
                 if (typedef.Success)
                 {
-                    //var complexType = complexTypeMap[typedef.Groups[1].Captures[0].ToString()];
                     var existingType = typedef.Groups[2].Captures[0].ToString();
                     var alias = typedef.Groups[3].Captures[0].ToString();
 
@@ -589,17 +594,22 @@ namespace Il2CppInspector.Cpp
 
         // Add a field to a type specifying the field type and/or declaring type name as a string
         // Convenient when the field type is a pointer, or to avoid referencing this.Types or this.WordSize externally
-        public int AddField(CppComplexType declaringType, string fieldName, string typeName, bool isConst = false) => declaringType.AddField(fieldName, GetType(typeName), isConst: isConst);
+        public int AddField(CppComplexType declaringType, string fieldName, string typeName, bool isConst = false) =>
+            declaringType.AddField(fieldName, GetType(typeName), isConst: isConst);
 
         // Helper factories
         // If the type is named, it gets added to the dictionary; otherwise it must be added manually
         // If the type already exists, it is fetched, otherwise it is created
-        public CppComplexType Struct(string name = "", int alignmentBytes = 0)
+        public CppComplexType Struct(string name = "", int alignmentBytes = 0) => Complex(ComplexValueType.Struct, name, alignmentBytes);
+
+        public CppComplexType Union(string name = "", int alignmentBytes = 0) => Complex(ComplexValueType.Union, name, alignmentBytes);
+
+        private CppComplexType Complex(ComplexValueType complexValueType, string name, int alignmentBytes)
         {
             if (!string.IsNullOrEmpty(name) && Types.TryGetValue(name, out var cppType))
                 return (CppComplexType)cppType;
 
-            var type = new CppComplexType(ComplexValueType.Struct)
+            var type = new CppComplexType(complexValueType)
             {
                 Name = name,
                 Group = currentGroup,
@@ -608,22 +618,6 @@ namespace Il2CppInspector.Cpp
             if (!string.IsNullOrEmpty(name))
                 Add(type);
 
-            return type;
-        }
-
-        public CppComplexType Union(string name = "", int alignmentBytes = 0)
-        {
-            if (!string.IsNullOrEmpty(name) && Types.TryGetValue(name, out var cppType))
-                return (CppComplexType)cppType;
-
-            var type = new CppComplexType(ComplexValueType.Union)
-            {
-                Name = name,
-                Group = currentGroup,
-                AlignmentBytes = alignmentBytes,
-            };
-            if (!string.IsNullOrEmpty(name))
-                Add(type);
             return type;
         }
 

@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -40,7 +40,7 @@ namespace Il2CppInspector
                 Position = arch.Offset;
                 Endianness = Endianness.Little;
 
-                using var s = new BinaryObjectStream(ReadBytes((int)arch.Size).ToArray());
+                using var s = new BinaryObjectStream(ReadBytes((int)arch.Size));
                 return (IFileFormatStream)MachOReader32.Load(s, LoadOptions, OnStatusUpdate) ?? MachOReader64.Load(s, LoadOptions, OnStatusUpdate);
             }
         }

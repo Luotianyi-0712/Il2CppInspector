@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
     Copyright 2020 Robert Xiao - https://robertxiao.ca
 
@@ -55,7 +55,7 @@ namespace Il2CppInspector.Cpp
         public class Namer<T>
         {
             // Parent namespace
-            private CppNamespace ns;
+            private readonly CppNamespace ns;
 
             // Names given out by this Namer.
             private readonly Dictionary<T, string> names = [];

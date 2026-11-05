@@ -15,6 +15,7 @@ internal sealed class PdbTypes
     private readonly Dictionary<(uint Element, int Size), uint> arrays = [];
     private readonly Dictionary<string, uint> procedures = [];
     private readonly Dictionary<string, uint> arguments = [];
+    private readonly Dictionary<string, uint> opaqueTypes = [];
     private readonly Queue<CppComplexType> pending = new();
     private readonly HashSet<CppComplexType> building = [];
 
@@ -41,8 +42,6 @@ internal sealed class PdbTypes
             _ => Primitive(type),
         };
     }
-
-    private readonly Dictionary<string, uint> opaqueTypes = [];
 
     private uint Opaque(string name)
     {
@@ -236,7 +235,14 @@ internal sealed class PdbTypes
             }
             else
             {
-                using var body = AggregateHeader(type.ComplexValueType == ComplexValueType.Union, checked((ushort)fields.Length), 0x200, fieldList, checked((ulong)type.SizeBytes), name);
+                using var body = AggregateHeader(
+                    type.ComplexValueType == ComplexValueType.Union,
+                    checked((ushort)fields.Length),
+                    0x200,
+                    fieldList,
+                    checked((ulong)type.SizeBytes),
+                    name
+                );
                 index = Add(type.ComplexValueType == ComplexValueType.Union ? (ushort)0x1506 : (ushort)0x1505, body, name);
             }
             complete.Add(type, index);

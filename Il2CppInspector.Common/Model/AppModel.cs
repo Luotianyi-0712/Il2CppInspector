@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -99,7 +99,11 @@ namespace Il2CppInspector.Model
                 gameAnalysis?.EnumerateNativeMethods()
                 ?? methods
                     .Values.Where(m => m.HasCompiledCode)
-                    .Select(m => new NativeMethod(m.CppFnPtrType.Name, m.MethodCodeAddress, m.CppFnPtrType) { SourceName = m.Method.Name, LinkageName = m.ToMangledString() });
+                    .Select(m => new NativeMethod(m.CppFnPtrType.Name, m.MethodCodeAddress, m.CppFnPtrType)
+                    {
+                        SourceName = m.Method.Name,
+                        LinkageName = m.ToMangledString(),
+                    });
             foreach (var method in nativeMethods)
                 yield return method;
             foreach (var method in EnumerateNativeSupportMethods())
@@ -113,7 +117,14 @@ namespace Il2CppInspector.Model
                     yield return new NativeMethod(
                         method.Name,
                         method.VirtualAddress.Start,
-                        new CppFnPtrType(WordSizeBits, RuntimeCppTypes.GetType("void"), [("cache", RuntimeCppTypes.GetType("CustomAttributesCache *"))]) { Name = method.Name }
+                        new CppFnPtrType(
+                            WordSizeBits,
+                            RuntimeCppTypes.GetType("void"),
+                            [("cache", RuntimeCppTypes.GetType("CustomAttributesCache *"))]
+                        )
+                        {
+                            Name = method.Name,
+                        }
                     );
             var invokers = Package.MethodInvokePointers;
             var reflected = Package.Metadata.GamePlugin?.StreamExports == true ? null : TypeModel.MethodInvokers;
@@ -168,7 +179,7 @@ namespace Il2CppInspector.Model
 
         // All of the API exports defined in the IL2CPP binary
         // Note: Multiple export names may have the same virtual address
-        public MultiKeyDictionary<string, ulong, CppFnPtrType> AvailableAPIs { get; } = new MultiKeyDictionary<string, ulong, CppFnPtrType>();
+        public MultiKeyDictionary<string, ulong, CppFnPtrType> AvailableAPIs { get; } = new();
 
         // Delegated C++ types iterator
         public IEnumerator<CppType> GetEnumerator() => CppTypeCollection.GetEnumerator();
@@ -264,12 +275,17 @@ namespace Il2CppInspector.Model
                 : UnityHeaders.GuessHeadersForBinary(TypeModel.Package.Binary).Last();
             UnityVersion = unityVersion ?? UnityHeaders.VersionRange.Min;
 
-            Console.WriteLine($"Selected Unity version(s) {UnityHeaders.VersionRange} (types: {UnityHeaders.TypeHeaderResource.VersionRange}, APIs: {UnityHeaders.APIHeaderResource.VersionRange})");
+            Console.WriteLine(
+                $"Selected Unity version(s) {UnityHeaders.VersionRange} (types: {UnityHeaders.TypeHeaderResource.VersionRange}, APIs: {UnityHeaders.APIHeaderResource.VersionRange})"
+            );
 
             // Check for matching metadata and binary versions
             if (UnityHeaders.MetadataVersion != Image.Version)
             {
-                Console.WriteLine($"Warning: selected version {UnityVersion} (metadata version {UnityHeaders.MetadataVersion})" + $" does not match metadata version {Image.Version}.");
+                Console.WriteLine(
+                    $"Warning: selected version {UnityVersion} (metadata version {UnityHeaders.MetadataVersion})"
+                        + $" does not match metadata version {Image.Version}."
+                );
             }
 
             // Initialize declaration generator to process every type in the binary
@@ -303,7 +319,7 @@ namespace Il2CppInspector.Model
 
             // Both native-layout adapters and stock layouts use the same method/usage traversal.
             BuildMethodsFromMetadata(
-                (method, definition, spec, methodGroup) =>
+                (method, methodGroup) =>
                 {
                     if (AnalysisMethods.ContainsKey(method))
                         return AnalysisMethods[method];
@@ -330,13 +346,7 @@ namespace Il2CppInspector.Model
 
                     switch (usage.Type)
                     {
-                        case MetadataUsageType.StringLiteral:
-                            var str = TypeModel.GetMetadataUsageName(usage);
-                            Strings[address] = str;
-                            break;
-
-                        case MetadataUsageType.Type
-                        or MetadataUsageType.TypeInfo:
+                        case MetadataUsageType.Type or MetadataUsageType.TypeInfo:
                             var type = TypeModel.GetMetadataUsageType(usage);
                             declarationGenerator.IncludeType(type);
                             AddTypes(declarationGenerator.GenerateRemainingTypeDeclarations());
@@ -357,16 +367,7 @@ namespace Il2CppInspector.Model
                             var method = TypeModel.GetMetadataUsageMethod(usage);
 
                             declarationGenerator.IncludeMethod(method);
-                            var definitions = declarationGenerator.GenerateRemainingTypeDeclarations();
-                            if (definitions == null)
-                            {
-                                // if we end up here, type generation has failed
-                                // todo: this try/catch is a massive hack to sidestep the original issue of generation failing,
-                                // todo: this needs to be improved.
-                                break;
-                            }
-
-                            AddTypes(definitions);
+                            AddTypes(declarationGenerator.GenerateRemainingTypeDeclarations());
 
                             // Any method here SHOULD already be in the Methods list
                             // but we have seen one example where this is not the case for a MethodDef
@@ -379,9 +380,10 @@ namespace Il2CppInspector.Model
 
                             break;
 
-                        case MetadataUsageType.FieldInfo
+                        case MetadataUsageType.StringLiteral
+                        or MetadataUsageType.FieldInfo
                         or MetadataUsageType.FieldRva:
-                            // Populated by the shared data-usage decoder above.
+                            // Populated by BuildMetadataDataUsages above.
                             break;
                     }
                 }
@@ -402,7 +404,9 @@ namespace Il2CppInspector.Model
             // Find unused concrete value types
             var usedTypes = Types.Values.Select(t => t.Type);
             var unusedTypes = TypeModel.Types.Except(usedTypes);
-            var unusedConcreteTypes = unusedTypes.Where(t => !t.IsGenericType && !t.IsGenericParameter && !t.IsByRef && !t.IsPointer && !t.IsArray && !t.IsAbstract && t.Name != "<Module>");
+            var unusedConcreteTypes = unusedTypes.Where(t =>
+                !t.IsGenericType && !t.IsGenericParameter && !t.IsByRef && !t.IsPointer && !t.IsArray && !t.IsAbstract && t.Name != "<Module>"
+            );
 
             Group = "unused_concrete_types";
 
@@ -419,23 +423,22 @@ namespace Il2CppInspector.Model
             return this;
         }
 
-        internal void BuildMethodsFromMetadata(Func<MethodBase, int, int, string, AppMethod> add)
+        internal void BuildMethodsFromMetadata(Func<MethodBase, string, AppMethod> add)
         {
             foreach (var method in TypeModel.MethodsByDefinitionIndex.Where(m => m.VirtualAddress.HasValue))
-                add(method, method.Index, -1, "types_from_methods");
+                add(method, "types_from_methods");
             for (var i = 0; i < Package.MethodSpecs.Length; i++)
             {
                 var spec = Package.MethodSpecs[i];
                 if (!Package.GenericMethodPointers.ContainsKey(spec))
                     continue;
-                add(TypeModel.GetGenericMethod(spec), spec.MethodDefinitionIndex, i, "types_from_generic_methods");
+                add(TypeModel.GetGenericMethod(spec), "types_from_generic_methods");
             }
             foreach (var usage in Package.MetadataUsages ?? [])
                 if (usage.Type is MetadataUsageType.MethodDef or MetadataUsageType.MethodRef)
                 {
                     var method = TypeModel.GetMetadataUsageMethod(usage);
-                    var spec = usage.Type == MetadataUsageType.MethodRef ? usage.SourceIndex : -1;
-                    add(method, method.Index, spec, "types_from_usages").MethodInfoPtrAddress = usage.VirtualAddress;
+                    add(method, "types_from_usages").MethodInfoPtrAddress = usage.VirtualAddress;
                 }
         }
 
@@ -453,7 +456,9 @@ namespace Il2CppInspector.Model
                     var field = type.DeclaredFields.First(f => f.Index == definition.FieldIndex + reference.FieldIndex);
                     var size = FieldRvaSize(field);
                     var value =
-                        field.HasFieldRVA && size > 0 && field.DefaultValueMetadataAddress != 0 ? Convert.ToHexString(Package.Metadata.ReadBytes((long)field.DefaultValueMetadataAddress, size)) : "";
+                        field.HasFieldRVA && size > 0 && field.DefaultValueMetadataAddress != 0
+                            ? Convert.ToHexString(Package.Metadata.ReadBytes((long)field.DefaultValueMetadataAddress, size))
+                            : "";
                     (usage.Type == MetadataUsageType.FieldInfo ? Fields : FieldRvas)[usage.VirtualAddress] = (field, value);
                 }
             }
@@ -464,7 +469,16 @@ namespace Il2CppInspector.Model
                 ? Package.Metadata.GameAdapter.FieldRvaSize(Package.TypeReferences[Package.Fields[field.Index].TypeIndex], Package.Binary)
                 : field.FieldType.Sizes.NativeSize;
 
-        private void AddTypes(List<(TypeInfo ilType, CppComplexType valueType, CppComplexType referenceType, CppComplexType fieldsType, CppComplexType vtableType, CppComplexType staticsType)> types)
+        private void AddTypes(
+            List<(
+                TypeInfo ilType,
+                CppComplexType valueType,
+                CppComplexType referenceType,
+                CppComplexType fieldsType,
+                CppComplexType vtableType,
+                CppComplexType staticsType
+            )> types
+        )
         {
             // Add types to dependency-ordered list
             foreach (var type in types)

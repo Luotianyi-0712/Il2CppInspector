@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2020 Katy Coe - http://www.djkaty.com - https://github.com/djkaty/Bin2Object/
+// Copyright (c) 2020 Katy Coe - http://www.djkaty.com - https://github.com/djkaty/Bin2Object/
 
 using System.Text;
 
@@ -7,7 +7,6 @@ namespace Bin2Object;
 // Combined BinaryObjectReader and BinaryObjectWriter that works with a MemoryStream
 public class BinaryObjectStream : MemoryStream
 {
-    // The reader and writer
     public BinaryObjectReader Reader { get; }
     public BinaryObjectWriter Writer { get; }
 
@@ -181,7 +180,8 @@ public class BinaryObjectStream : MemoryStream
 
     public void WriteNullTerminatedString(string str, Encoding encoding = null) => Writer.WriteNullTerminatedString(str, encoding);
 
-    public void WriteFixedLengthString(long addr, string str, int size = -1, Encoding encoding = null) => Writer.WriteFixedLengthString(addr, str, size, encoding);
+    public void WriteFixedLengthString(long addr, string str, int size = -1, Encoding encoding = null) =>
+        Writer.WriteFixedLengthString(addr, str, size, encoding);
 
     public void WriteFixedLengthString(string str, int size = -1, Encoding encoding = null) => Writer.WriteFixedLengthString(str, size, encoding);
 }

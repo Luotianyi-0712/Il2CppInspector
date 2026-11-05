@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -10,7 +10,6 @@ public ref struct SpanReader(ReadOnlySpan<byte> data, int offset = 0) : ISeekabl
 {
     public int Offset { get; set; } = offset;
 
-    public readonly byte Peek => _data[Offset];
     public readonly int Length => _data.Length;
 
     private readonly ReadOnlySpan<byte> _data = data;
@@ -64,5 +63,6 @@ public ref struct SpanReader(ReadOnlySpan<byte> data, int offset = 0) : ISeekabl
     }
 
     [DoesNotReturn]
-    private static void ThrowUnsupportedEncodingException() => throw new InvalidOperationException("Unsupported encoding: Only ASCII/UTF8 is currently supported.");
+    private static void ThrowUnsupportedEncodingException() =>
+        throw new InvalidOperationException("Unsupported encoding: Only ASCII/UTF8 is currently supported.");
 }

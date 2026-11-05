@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -57,7 +57,9 @@ namespace Il2CppInspector.Cpp
             var field = Type switch
             {
                 // nested anonymous types (trim semi-colon and newline from end)
-                CppComplexType t when string.IsNullOrEmpty(t.Name) => (format == "o" ? "\n" : "") + t.ToString(format)[..^2] + (Name.Length > 0 ? " " + Name : ""),
+                CppComplexType t when string.IsNullOrEmpty(t.Name) => (format == "o" ? "\n" : "")
+                    + t.ToString(format)[..^2]
+                    + (Name.Length > 0 ? " " + Name : ""),
                 // function pointers
                 CppFnPtrType t when string.IsNullOrEmpty(t.Name) => t.ToFieldString(Name, format),
                 // regular fields
@@ -73,7 +75,7 @@ namespace Il2CppInspector.Cpp
             return offset + prefix + field + suffix;
         }
 
-        public override string ToString() => ToString();
+        public override string ToString() => ToString("");
     }
 
     // An enum key and value pair

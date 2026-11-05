@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -78,7 +78,7 @@ namespace Il2CppInspector.Reflection
 
             // Handle unnamed/obfuscated parameter names
             if (string.IsNullOrEmpty(Name))
-                Name = string.Format($"param_{Index:x8}");
+                Name = $"param_{Index:x8}";
 
             Position = paramIndex - declaringMethod.Definition.ParameterStart;
             paramTypeReference = TypeRef.FromReferenceIndex(declaringMethod.Assembly.Model, Definition.TypeIndex);
@@ -122,7 +122,10 @@ namespace Il2CppInspector.Reflection
 
         // ref will be handled as part of the type name
         public string GetModifierString() =>
-            (IsIn && !IsOut ? "in " : "") + (IsOut && !IsIn ? "out " : "") + (IsIn && IsOut ? "[In, Out] " : "") + (!IsIn && !IsOut && ParameterType.IsByRef ? "ref " : "");
+            (IsIn && !IsOut ? "in " : "")
+            + (IsOut && !IsIn ? "out " : "")
+            + (IsIn && IsOut ? "[In, Out] " : "")
+            + (!IsIn && !IsOut && ParameterType.IsByRef ? "ref " : "");
 
         private string getCSharpSignatureString(Scope scope) => $"{GetModifierString()}{ParameterType.GetScopedCSharpName(scope, omitRef: true)}";
 
@@ -132,13 +135,17 @@ namespace Il2CppInspector.Reflection
             IsRetval
                 ? null
                 : $"{CustomAttributes.ToString(usingScope, inline: true, emitPointer: emitPointer, mustCompile: compileAttributes).Replace("[ParamArray]", "params")}"
-                    + (Position == 0 && DeclaringMethod.GetCustomAttributes("System.Runtime.CompilerServices.ExtensionAttribute").Any() ? "this " : "")
+                    + (
+                        Position == 0 && DeclaringMethod.GetCustomAttributes("System.Runtime.CompilerServices.ExtensionAttribute").Any()
+                            ? "this "
+                            : ""
+                    )
                     + $"{getCSharpSignatureString(usingScope)} {CSharpName}"
                     + (
                         IsOptional
                             ? " = "
                                 + DefaultValue.ToCSharpValue(ParameterType, usingScope)
-                                + (emitPointer && !(DefaultValue is null) ? $" /* Metadata: 0x{(uint)DefaultValueMetadataAddress:X8} */" : "")
+                                + (emitPointer && DefaultValue is not null ? $" /* Metadata: 0x{(uint)DefaultValueMetadataAddress:X8} */" : "")
                             : ""
                     );
 

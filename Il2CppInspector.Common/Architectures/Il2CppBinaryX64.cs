@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2019-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -42,7 +42,7 @@ namespace Il2CppInspector
             if (index < 2)
                 return null;
 
-            var lea = getLea(buff, (int)i - 2);
+            var lea = getLea(buff, i - 2);
 
             return (i - 2, lea.Value.reg, lea.Value.operand);
         }
@@ -67,19 +67,28 @@ namespace Il2CppInspector
         // or the same thing without REX prefix
         // Volume 2B, page 4-511
         private bool isPushR64(byte[] buff, int offset = 0) =>
-            ((buff[offset] == 0x40 || buff[offset] == 0x41) && buff[offset + 1] >= 0x50 && buff[offset + 1] <= 0x57) || (buff[offset] >= 0x50 && buff[offset] <= 0x57);
+            ((buff[offset] == 0x40 || buff[offset] == 0x41) && buff[offset + 1] >= 0x50 && buff[offset + 1] <= 0x57)
+            || (buff[offset] >= 0x50 && buff[offset] <= 0x57);
 
         // push rbp is a one-byte instruction encoded as 0x55
         // mov rbp, rsp is a 3-byte instruction encoded as 0x48 0x89 0xE5
-        private bool isPrologue(byte[] buff, int offset = 0) => isPushR64(buff) && buff[offset + 1] == 0x48 && buff[offset + 2] == 0x89 && buff[offset + 3] == 0xE5;
+        private bool isPrologue(byte[] buff, int offset = 0) =>
+            isPushR64(buff) && buff[offset + 1] == 0x48 && buff[offset + 2] == 0x89 && buff[offset + 3] == 0xE5;
 
         // 0b0100_0X0Y to set 64-bit mode, 0x31 or 0x33 for XOR, 0b11_XXX_YYY for register numbers
         // Volume 2C, page 5-612
         private (int reg_op1, int reg_op2)? getXorR64R64(byte[] buff, int offset = 0)
         {
-            if ((buff[offset] & 0b1111_1010) != 0b_0100_0000 || (buff[offset + 1] != 0x31 && buff[offset + 1] != 0x33) || (buff[offset + 2] & 0b1100_0000) != 0b1100_0000)
+            if (
+                (buff[offset] & 0b1111_1010) != 0b_0100_0000
+                || (buff[offset + 1] != 0x31 && buff[offset + 1] != 0x33)
+                || (buff[offset + 2] & 0b1100_0000) != 0b1100_0000
+            )
                 return null;
-            return (((buff[offset] & 0b0000_0100) << 1) + ((buff[offset + 2] & 0b0011_1000) >> 3), ((buff[offset] & 0b0000_0001) << 3) + (buff[offset + 2] & 0b0000_0111));
+            return (
+                ((buff[offset] & 0b0000_0100) << 1) + ((buff[offset + 2] & 0b0011_1000) >> 3),
+                ((buff[offset] & 0b0000_0001) << 3) + (buff[offset + 2] & 0b0000_0111)
+            );
         }
 
         // 0x31 or 0x33 for XOR, 0b11_XXX_YYY for register numbers
@@ -121,8 +130,6 @@ namespace Il2CppInspector
             //           or "this" in rdi, and the arguments in rsi (our wanted pointer), edx (always zero) and ecx (always zero)
             // Version 2 has a standard prologue and loads the wanted pointer into rax or rbp (lea rax/rbp)
 
-            (int reg, uint operand)? lea;
-
             // Check for regular version
             // Generalize it as follows:
             // - each instruction must be lea r64, imm32 or xor r32, r32
@@ -131,13 +138,12 @@ namespace Il2CppInspector
             // - the last instruction should always be jmp (not currently enforced)
             // - function length should not be longer than 5 instructions (two leas, two xors and one jmp)
 
-            offset = 0;
             for (var instructions = 0; instructions < 4; instructions++)
             {
                 // All allowed instruction types
                 var xor32 = getXorR32R32(buff, offset);
                 var xor64 = getXorR64R64(buff, offset);
-                lea = getLea(buff, offset);
+                var lea = getLea(buff, offset);
 
                 if (xor32 != null && xor32.Value.reg_op1 == xor32.Value.reg_op2)
                 {
@@ -157,7 +163,7 @@ namespace Il2CppInspector
                         {
                             // We may have found Il2CppCodegenRegistration(void)
                             pCgr = image.GlobalOffset + loc + (ulong)offset + lea.Value.operand;
-                            var newLoc = image.MapVATR(pCgr);
+                            image.MapVATR(pCgr);
                         }
                         catch (InvalidOperationException)
                         {
@@ -278,7 +284,7 @@ namespace Il2CppInspector
 
             // Find the address of the last item in the second function table
             var leaOfLastItem = findLea(buff, leaOfEnd.Value.foundOffset + leaSize, buffSize - (leaOfEnd.Value.foundOffset + leaSize));
-            if (leaOfLastItem == null || leaOfLastItem.Value.reg != 0b11) // Must be lea rbx
+            if (leaOfLastItem == null || leaOfLastItem.Value.reg != RBX) // Must be lea rbx
                 return (0, 0);
 
             var entrySize = 8; // 64-bit array entries

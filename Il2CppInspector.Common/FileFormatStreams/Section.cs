@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -6,7 +6,7 @@
 
 namespace Il2CppInspector
 {
-    // A code file function export - end addresses are inclusive
+    // A code file section - end addresses are inclusive
     public class Section
     {
         public ulong VirtualStart;

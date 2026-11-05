@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace VersionedSerialization;
@@ -69,13 +69,17 @@ public readonly struct StructVersion(int major = 0, int minor = 0, string? tag =
 
     public static bool operator !=(StructVersion left, StructVersion right) => !(left == right);
 
-    public static bool operator >(StructVersion left, StructVersion right) => left.Major > right.Major || (left.Major == right.Major && left.Minor > right.Minor);
+    public static bool operator >(StructVersion left, StructVersion right) =>
+        left.Major > right.Major || (left.Major == right.Major && left.Minor > right.Minor);
 
-    public static bool operator <(StructVersion left, StructVersion right) => left.Major < right.Major || (left.Major == right.Major && left.Minor < right.Minor);
+    public static bool operator <(StructVersion left, StructVersion right) =>
+        left.Major < right.Major || (left.Major == right.Major && left.Minor < right.Minor);
 
-    public static bool operator >=(StructVersion left, StructVersion right) => left.Major > right.Major || (left.Major == right.Major && left.Minor >= right.Minor);
+    public static bool operator >=(StructVersion left, StructVersion right) =>
+        left.Major > right.Major || (left.Major == right.Major && left.Minor >= right.Minor);
 
-    public static bool operator <=(StructVersion left, StructVersion right) => left.Major < right.Major || (left.Major == right.Major && left.Minor <= right.Minor);
+    public static bool operator <=(StructVersion left, StructVersion right) =>
+        left.Major < right.Major || (left.Major == right.Major && left.Minor <= right.Minor);
 
     public override bool Equals(object? obj) => obj is StructVersion other && Equals(other);
 

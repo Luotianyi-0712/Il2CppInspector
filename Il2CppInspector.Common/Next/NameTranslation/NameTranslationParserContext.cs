@@ -1,4 +1,4 @@
-﻿using System.Collections.Frozen;
+using System.Collections.Frozen;
 using System.Diagnostics;
 
 #nullable enable annotations
@@ -27,7 +27,6 @@ public ref struct NameTranslationParserContext
 
     private NameTranslationParserContext(ReadOnlySpan<string> nameTranslationLines, char seperator)
     {
-        _currentSection = CurrentSection.None;
         _nameTranslationLines = nameTranslationLines;
         _seperator = seperator;
     }
@@ -115,7 +114,9 @@ public ref struct NameTranslationParserContext
             if (nameTranslationMap.TryGetValue(obfuscatedName, out var alreadySeenName))
             {
                 if (alreadySeenName != deobfuscatedName)
-                    throw new InvalidDataException($"Name translation collision detected for name {obfuscatedName}: {alreadySeenName} vs. {deobfuscatedName}");
+                    throw new InvalidDataException(
+                        $"Name translation collision detected for name {obfuscatedName}: {alreadySeenName} vs. {deobfuscatedName}"
+                    );
             }
             else
             {
@@ -132,7 +133,6 @@ public ref struct NameTranslationParserContext
     private string ParseFullName(string fullName) =>
         _currentSection switch
         {
-            CurrentSection.Classes => ParseFullClassName(fullName).Item1,
             CurrentSection.Methods or CurrentSection.Properties => ParseFullMemberWithArgumentsName(fullName),
             CurrentSection.Fields or CurrentSection.Events => ParseFullMemberName(fullName),
             CurrentSection.Parameters => ParseFullParameterName(fullName),

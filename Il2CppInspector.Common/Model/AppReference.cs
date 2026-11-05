@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -23,7 +23,6 @@ namespace Il2CppInspector.Model
     // Reference to a type (Il2CppObject * or Il2CppType *, use Field to determine which)
     public class AppTypeReference : AppReference
     {
-        // The corresponding C++ function pointer type
         public AppType Type { get; set; }
     }
 }

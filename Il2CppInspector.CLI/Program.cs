@@ -1,4 +1,3 @@
-﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -74,7 +73,8 @@ namespace Il2CppInspector.CLI
             string result = null;
             Thread thread = new(() =>
             {
-                CoInitializeEx(
+                // A fresh STA thread cannot already be initialized; on failure the dialog simply returns null.
+                _ = CoInitializeEx(
                     0,
                     2 /* COINIT_APARTMENTTHREADED */
                 );
@@ -147,7 +147,8 @@ namespace Il2CppInspector.CLI
                 {
                     nint* itemVtable = *(nint**)pItem;
                     // IShellItem::GetDisplayName (index 5)
-                    delegate* unmanaged[Stdcall]<nint, uint, out nint, int> getDisplayName = (delegate* unmanaged[Stdcall]<nint, uint, out nint, int>)itemVtable[5];
+                    delegate* unmanaged[Stdcall]<nint, uint, out nint, int> getDisplayName = (delegate* unmanaged[Stdcall]<nint, uint, out nint, int>)
+                        itemVtable[5];
                     hr = getDisplayName(
                         pItem,
                         0x80058000 /* SIGDN_FILESYSPATH */
@@ -307,11 +308,12 @@ namespace Il2CppInspector.CLI
                             return null;
                         }
 
-                        var target = PythonScript.GetAvailableTargets().Append("Debug").FirstOrDefault(t => t.Equals(value, StringComparison.OrdinalIgnoreCase));
+                        var availableTargets = PythonScript.GetAvailableTargets().Append("Debug").ToArray();
+                        var target = availableTargets.FirstOrDefault(t => t.Equals(value, StringComparison.OrdinalIgnoreCase));
                         if (target == null)
                         {
                             Console.Error.WriteLine($"Unknown output target: {value}");
-                            Console.Error.WriteLine($"Available targets: {string.Join(", ", PythonScript.GetAvailableTargets().Append("Debug"))}");
+                            Console.Error.WriteLine($"Available targets: {string.Join(", ", availableTargets)}");
                             Environment.ExitCode = 1;
                             return null;
                         }
@@ -371,12 +373,13 @@ Options:
   -o, --output <dir>        Output directory (default: output)
   -t, --target <t>          Output target: IDA, BinaryNinja, Ghidra, Debug
                             Repeat to select multiple targets: -t IDA -t Debug
+                            IDA also writes an _t.py script for idat (tqdm, q, resume)
                             --script-target remains an alias
                             Debug: PE -> PDB (x64); ELF/Mach-O -> DWARF
                             DWARF supports little-endian x86/x64/ARM/ARM64 images
       --startup-metadata <f> Plugin startup metadata (auto-detected beside metadata)
       --game <id>           Game plugin: NAME_REGION_PLATFORM_VERSION
-                            e.g. Endfield_CN_Android_x.x.x, ZZZ_CN_Windows_3.2.0
+                            e.g. Endfield_CN_Android_x.x.x, NSH_OS_Windows_20260731072817UTC
                             Auto-detect when omitted
       --unity-version <v>   Unity version override (e.g. 2021.3.0f1)
       --image-base <hex>    Image base address for ELF memory dumps (hex)
@@ -384,8 +387,8 @@ Options:
 
 Output structure:
   <output>/DummyDll/        .NET assembly shim DLLs
-  <output>/CS/              C# type definitions (tree layout)
   <output>/il2cpp.py        Python script (one script target)
+  <output>/il2cpp_t.py      IDA terminal script with checkpoint/resume
   <output>/il2cpp-<t>.py    Python scripts (multiple script targets)
   <output>/il2cpp.h         Shared C++ type header for script targets
   <output>/il2cpp.json      Shared JSON metadata for script targets
@@ -402,7 +405,10 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
             Console.WriteLine("Il2CppInspector - No arguments provided, opening file dialogs...");
             Console.WriteLine();
 
-            string binary = NativeDialogs.ShowOpenFileDialog("Select IL2CPP binary", "IL2CPP Binary (*.so;*.dll)\0*.so;*.dll\0All files (*.*)\0*.*\0");
+            string binary = NativeDialogs.ShowOpenFileDialog(
+                "Select IL2CPP binary",
+                "IL2CPP Binary (*.so;*.dll)\0*.so;*.dll\0All files (*.*)\0*.*\0"
+            );
 
             if (string.IsNullOrEmpty(binary))
             {
@@ -445,17 +451,10 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
 
         private static void Run(Options options)
         {
-            try
-            {
-                if (options.Game != null)
-                    GamePlugins.Get(options.Game);
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine(ex.Message);
-                Environment.ExitCode = 1;
-                return;
-            }
+            // Fail fast on an unknown --game before touching input files; Main reports the exception.
+            if (options.Game != null)
+                GamePlugins.Get(options.Game);
+
             if (!File.Exists(options.BinaryFile))
             {
                 Console.Error.WriteLine($"Binary file not found: {options.BinaryFile}");
@@ -536,8 +535,7 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
             for (int imageIndex = 0; imageIndex < il2cppList.Count; imageIndex++)
             {
                 Inspector il2cpp = il2cppList[imageIndex];
-                string suffix = il2cppList.Count > 1 ? $"-{imageIndex}" : "";
-                string output = il2cppList.Count > 1 ? outputBase + suffix : outputBase;
+                string output = il2cppList.Count > 1 ? $"{outputBase}-{imageIndex}" : outputBase;
 
                 if (il2cppList.Count > 1)
                 {
@@ -552,21 +550,9 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
                 Console.WriteLine($"Generating DummyDlls -> {dllOut}");
                 ProgressBar.Run("Generating DummyDlls", progress => new AssemblyShims(model) { ProgressCallback = progress }.Write(dllOut));
 
-                // C# export is intentionally disabled.
-                /*
-                if (il2cpp.Metadata.GamePlugin?.StreamExports == true)
-                {
-                    string csOut = Path.Combine(output, "dump.cs");
-                    ProgressBar.Run($"Generating C# stubs -> {csOut}", () => new CSharpCodeStubs(model).WriteSingleFile(csOut));
-                }
-                else
-                {
-                    string csOut = Path.Combine(output, "CS");
-                    ProgressBar.Run($"Generating C# stubs -> {csOut}", () => new CSharpCodeStubs(model).WriteFilesByClassTree(csOut, false));
-                }
-                */
+                var streamExports = il2cpp.Metadata.GamePlugin?.StreamExports == true;
 
-                if (options.Targets.Count > 0 || il2cpp.Metadata.GamePlugin?.StreamExports == true)
+                if (options.Targets.Count > 0 || streamExports)
                 {
                     AppModel appModel = null;
                     var targetUnity = unityVersion ?? il2cpp.Metadata.GamePlugin?.DefaultUnityVersion;
@@ -580,13 +566,17 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
                         var json = Path.Combine(output, "il2cpp.json");
                         if (!supplementMetadata)
                             ProgressBar.Run("Generating C++ types", () => new CppScaffolding(appModel, useBetterArraySize: true).WriteTypes(header));
-                        ProgressBar.Run("Generating JSON metadata", () => new JSONMetadata(appModel) { SupplementDebugInfo = supplementMetadata }.Write(json));
+                        ProgressBar.Run(
+                            "Generating JSON metadata",
+                            () => new JSONMetadata(appModel) { SupplementDebugInfo = supplementMetadata }.Write(json)
+                        );
                         foreach (var target in scriptTargets)
                         {
                             var pyOut = Path.Combine(output, scriptTargets.Length == 1 ? "il2cpp.py" : $"il2cpp-{target}.py");
                             ProgressBar.Run(
                                 $"Generating {target} Python script -> {pyOut}",
-                                () => new PythonScript(appModel).WriteScriptToFile(pyOut, target, header, json, includeTypeHeader: !supplementMetadata)
+                                () =>
+                                    new PythonScript(appModel).WriteScriptToFile(pyOut, target, header, json, includeTypeHeader: !supplementMetadata)
                             );
                         }
                     }
@@ -597,7 +587,9 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
                         var pdbOut = Path.Combine(output, Path.GetFileNameWithoutExtension(options.BinaryFile) + ".pdb");
                         PdbOutputResult pdb = null;
                         ProgressBar.Run($"Generating PDB -> {pdbOut}", () => pdb = new PdbOutput(appModel).Write(pdbOut));
-                        Console.WriteLine($"PDB: {pdb.Functions} functions, {pdb.TypedFunctions} typed, {pdb.Globals} globals, {pdb.TypeRecords} type records.");
+                        Console.WriteLine(
+                            $"PDB: {pdb.Functions} functions, {pdb.TypedFunctions} typed, {pdb.Globals} globals, {pdb.TypeRecords} type records."
+                        );
                         if (!pdb.HasCodeView)
                             Console.WriteLine("PE has no RSDS record; load the generated PDB manually in the debugger.");
                     }
@@ -605,7 +597,10 @@ Disassembler targets with Debug omit type headers; debug symbol arrays in JSON a
                     {
                         var dwarfOut = Path.Combine(output, Path.GetFileName(options.BinaryFile));
                         DwarfOutputResult dwarf = null;
-                        ProgressBar.Run($"Embedding DWARF -> {dwarfOut}", () => dwarf = new DwarfOutput(appModel).WriteImage(dwarfOut, options.BinaryFile));
+                        ProgressBar.Run(
+                            $"Embedding DWARF -> {dwarfOut}",
+                            () => dwarf = new DwarfOutput(appModel).WriteImage(dwarfOut, options.BinaryFile)
+                        );
                         Console.WriteLine(
                             $"DWARF: {dwarf.Functions} functions, {dwarf.TypedFunctions} typed, {dwarf.Globals} globals, {dwarf.TypeRecords} type records, {dwarf.CompilationUnits} units."
                         );

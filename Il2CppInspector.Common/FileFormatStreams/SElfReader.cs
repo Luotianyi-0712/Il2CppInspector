@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -32,8 +32,6 @@ namespace Il2CppInspector
         private SElfSCEData sceData;
         private elf_header<ulong> elfHeader;
         private elf_64_phdr[] pht;
-
-        private elf_64_phdr getProgramHeader(Elf programIndex) => pht.FirstOrDefault(x => x.p_type == (uint)programIndex);
 
         protected override bool Init()
         {

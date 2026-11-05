@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
     Copyright 2020 Robert Xiao - https://robertxiao.ca
 
@@ -30,7 +30,6 @@ namespace Il2CppInspector.Reflection
                 ResolveGameLayout();
                 return sizes;
             }
-            private set => sizes = value;
         }
         internal int? GameLayoutGroup
         {
@@ -70,7 +69,7 @@ namespace Il2CppInspector.Reflection
 
         // This dictionary will cache all instantiated generic types out of this definition.
         // Only valid for GenericTypeDefinition - not valid on instantiated types!
-        private Dictionary<TypeInfo[], TypeInfo> genericTypeInstances;
+        private readonly Dictionary<TypeInfo[], TypeInfo> genericTypeInstances;
 
         public class TypeArgumentsComparer : EqualityComparer<TypeInfo[]>
         {
@@ -120,7 +119,7 @@ namespace Il2CppInspector.Reflection
                 }
                 if (IsGenericParameter)
                 {
-                    var res = GetGenericParameterConstraints().Where(t => !t.IsInterface).FirstOrDefault();
+                    var res = GetGenericParameterConstraints().FirstOrDefault(t => !t.IsInterface);
                     if (res != null)
                         return res;
                 }
@@ -158,7 +157,10 @@ namespace Il2CppInspector.Reflection
         }
 
         // True if the type contains unresolved generic type parameters
-        public bool ContainsGenericParameters => (HasElementType && ElementType.ContainsGenericParameters) || IsGenericParameter || genericArguments.Any(ga => ga.ContainsGenericParameters);
+        public bool ContainsGenericParameters =>
+            (HasElementType && ElementType.ContainsGenericParameters)
+            || IsGenericParameter
+            || genericArguments.Any(ga => ga.ContainsGenericParameters);
 
         // Custom attributes for this member
         public override IEnumerable<CustomAttributeData> CustomAttributes => CustomAttributeData.GetCustomAttributes(genericTypeDefinition ?? this);
@@ -215,7 +217,15 @@ namespace Il2CppInspector.Reflection
         }
 
         public List<MemberInfo> DeclaredMembers =>
-            new IEnumerable<MemberInfo>[] { DeclaredConstructors, DeclaredEvents, DeclaredFields, DeclaredMethods, DeclaredNestedTypes, DeclaredProperties }
+            new IEnumerable<MemberInfo>[]
+            {
+                DeclaredConstructors,
+                DeclaredEvents,
+                DeclaredFields,
+                DeclaredMethods,
+                DeclaredNestedTypes,
+                DeclaredProperties,
+            }
                 .SelectMany(m => m)
                 .ToList();
 
@@ -274,10 +284,10 @@ namespace Il2CppInspector.Reflection
         // Get a field by its name
         public FieldInfo GetField(string name) => DeclaredFields.FirstOrDefault(f => f.Name == name);
 
-        private TypeRef[] genericParameterConstraints;
+        private readonly TypeRef[] genericParameterConstraints;
 
         // Get type constraints on a generic parameter
-        public TypeInfo[] GetGenericParameterConstraints() => genericParameterConstraints?.Select(t => t.Value)?.ToArray() ?? Array.Empty<TypeInfo>();
+        public TypeInfo[] GetGenericParameterConstraints() => genericParameterConstraints?.Select(t => t.Value).ToArray() ?? Array.Empty<TypeInfo>();
 
         private readonly TypeInfo genericTypeDefinition;
 
@@ -314,7 +324,10 @@ namespace Il2CppInspector.Reflection
                 if (!constructedMembers.TryGetValue(definition.RootDefinition, out var member))
                     constructedMembers.Add(definition.RootDefinition, member = new MethodInfo((MethodInfo)definition.RootDefinition, this));
                 if (definition.IsGenericMethod && !definition.IsGenericMethodDefinition)
-                    return (MethodInfo)member.MakeGenericMethod(definition.GetGenericArguments().Select(t => t.SubstituteGenericArguments(genericArguments)).ToArray());
+                    return (MethodInfo)
+                        member.MakeGenericMethod(
+                            definition.GetGenericArguments().Select(t => t.SubstituteGenericArguments(genericArguments)).ToArray()
+                        );
                 return (MethodInfo)member;
             }
             return definition;
@@ -446,9 +459,19 @@ namespace Il2CppInspector.Reflection
             else
             {
                 var n = CSharpBaseName;
-                var ga = IsNested ? GetGenericArguments().Where(p => DeclaringType.GetGenericArguments().All(dp => dp.Name != p.Name)) : GetGenericArguments();
+                var ga = IsNested
+                    ? GetGenericArguments().Where(p => DeclaringType.GetGenericArguments().All(dp => dp.Name != p.Name))
+                    : GetGenericArguments();
                 if (ga.Any())
-                    n += "<" + string.Join(", ", ga.Select(x => (!x.IsGenericTypeParameter ? x.Namespace + "." : "") + x.GetCSharpTypeDeclarationName(includeVariance: true))) + ">";
+                    n +=
+                        "<"
+                        + string.Join(
+                            ", ",
+                            ga.Select(x =>
+                                (!x.IsGenericTypeParameter ? x.Namespace + "." : "") + x.GetCSharpTypeDeclarationName(includeVariance: true)
+                            )
+                        )
+                        + ">";
                 if (includeVariance)
                 {
                     if ((GenericParameterAttributes & GenericParameterAttributes.Covariant) == GenericParameterAttributes.Covariant)
@@ -577,7 +600,9 @@ namespace Il2CppInspector.Reflection
                     ? declaringScope
                     // Check to see if there is a namespace in our using directives which brings this type into scope
                     // Sort by descending order of length to search the deepest namespaces first
-                    : scope.Namespaces?.OrderByDescending(n => n.Length).FirstOrDefault(n => declaringScope == n || declaringScope.StartsWith(n + "."));
+                    : scope
+                        .Namespaces?.OrderByDescending(n => n.Length)
+                        .FirstOrDefault(n => declaringScope == n || declaringScope.StartsWith(n + "."));
 
             // minimallyScopedName will eventually contain the least qualified name needed to access the type
             // Initially we set it as follows:
@@ -603,7 +628,9 @@ namespace Il2CppInspector.Reflection
             // If the using scope is a child of the declaring scope, we can try every parent scope until we find one that doesn't hide the type
             // Otherwise, we just try the unqualified outer (least nested) type name to make sure it's accessible
             // and revert to the fully qualified name if it's hidden
-            var nsAndTypeHierarchy = usingScopeIsChildOfDeclaringScope ? [.. usingDirective.Split('.'), minimallyScopedName] : new[] { outerTypeName };
+            var nsAndTypeHierarchy = usingScopeIsChildOfDeclaringScope
+                ? [.. usingDirective.Split('.'), minimallyScopedName]
+                : new[] { outerTypeName };
 
             var hidden = true;
             var foundTypeInAncestorScope = false;
@@ -641,7 +668,8 @@ namespace Il2CppInspector.Reflection
                 outerTypeName = minimallyScopedName.Split('.')[0];
 
                 // Take matching type names from all namespaces in scope
-                var matchingNamespaces = scope.Namespaces?.Where(n => Assembly.Model.TypesByFullName.ContainsKey(n + "." + outerTypeName)).ToList() ?? [];
+                var matchingNamespaces =
+                    scope.Namespaces?.Where(n => Assembly.Model.TypesByFullName.ContainsKey(n + "." + outerTypeName)).ToList() ?? [];
 
                 // The global namespace is in scope so take every matching type from that too
                 if (Assembly.Model.TypesByFullName.ContainsKey(outerTypeName))
@@ -725,18 +753,20 @@ namespace Il2CppInspector.Reflection
             if (HasElementType)
                 n = ElementType.GetScopedCSharpName(usingScope);
 
-            return (IsByRef && !omitRef ? "ref " : "") + n + (IsArray ? "[" + new string(',', GetArrayRank() - 1) + "]" : "") + (IsPointer ? "*" : "");
+            return (IsByRef && !omitRef ? "ref " : "")
+                + n
+                + (IsArray ? "[" + new string(',', GetArrayRank() - 1) + "]" : "")
+                + (IsPointer ? "*" : "");
         }
         #endregion
 
-        // Get the generic type parameters for a specific usage of this type based on its scope,
-        // or all generic type parameters if no scope specified
-        private IEnumerable<TypeInfo> getGenericTypeParameters(Scope scope = null)
+        // Get the generic type parameters for a specific usage of this type based on its scope
+        private IEnumerable<TypeInfo> getGenericTypeParameters(Scope scope)
         {
             var ga = GetGenericArguments();
 
-            // If no scope or empty scope specified, or no type parameters, stop here
-            if (scope?.Current == null || !ga.Any())
+            // If empty scope specified, or no type parameters, stop here
+            if (scope.Current == null || !ga.Any())
                 return ga;
 
             // In order to elide generic type parameters, the using scope must be a parent of the declaring scope
@@ -761,12 +791,11 @@ namespace Il2CppInspector.Reflection
 
         // Generic parameter position in list of non-concrete type parameters
         // See: https://docs.microsoft.com/en-us/dotnet/api/system.type.genericparameterposition?view=netframework-4.8
-        private int genericParameterPosition;
-        public int GenericParameterPosition
-        {
-            get => IsGenericParameter ? genericParameterPosition : throw new InvalidOperationException("The current type does not represent a type parameter");
-            private set => genericParameterPosition = value;
-        }
+        private readonly int genericParameterPosition;
+        public int GenericParameterPosition =>
+            IsGenericParameter
+                ? genericParameterPosition
+                : throw new InvalidOperationException("The current type does not represent a type parameter");
 
         // For a generic type definition: the list of generic type parameters
         // For an open generic type: a mix of generic type parameters and generic type arguments
@@ -800,7 +829,8 @@ namespace Il2CppInspector.Reflection
         }
 
         // Get only interfaces not inherited from base interfaces
-        public IEnumerable<TypeInfo> NonInheritedInterfaces => ImplementedInterfaces.Except(ImplementedInterfaces.SelectMany(t => t.ImplementedInterfaces));
+        public IEnumerable<TypeInfo> NonInheritedInterfaces =>
+            ImplementedInterfaces.Except(ImplementedInterfaces.SelectMany(t => t.ImplementedInterfaces));
 
         public bool IsAbstract => (Attributes & TypeAttributes.Abstract) == TypeAttributes.Abstract;
         public bool IsArray { get; }
@@ -809,7 +839,7 @@ namespace Il2CppInspector.Reflection
         public bool IsEnum { get; }
         public bool IsGenericParameter { get; }
         public bool IsGenericType { get; }
-        public bool IsGenericTypeDefinition => (Definition.IsValid) && genericArguments.Any();
+        public bool IsGenericTypeDefinition => Definition.IsValid && genericArguments.Any();
         public bool IsImport => (Attributes & TypeAttributes.Import) == TypeAttributes.Import;
         public bool IsInterface => (Attributes & TypeAttributes.ClassSemanticsMask) == TypeAttributes.Interface;
         public bool IsNested => (MemberType & MemberTypes.NestedType) == MemberTypes.NestedType;
@@ -825,7 +855,24 @@ namespace Il2CppInspector.Reflection
         // Primitive types table: https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/built-in-types-table (we exclude Object and String)
         public bool IsPrimitive =>
             Namespace == "System"
-            && new[] { "Boolean", "Byte", "SByte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "IntPtr", "UIntPtr", "Char", "Decimal", "Double", "Single" }.Contains(Name);
+            && new[]
+            {
+                "Boolean",
+                "Byte",
+                "SByte",
+                "Int16",
+                "UInt16",
+                "Int32",
+                "UInt32",
+                "Int64",
+                "UInt64",
+                "IntPtr",
+                "UIntPtr",
+                "Char",
+                "Decimal",
+                "Double",
+                "Single",
+            }.Contains(Name);
         public bool IsPublic => (Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.Public;
         public bool IsSealed => (Attributes & TypeAttributes.Sealed) == TypeAttributes.Sealed;
 #pragma warning disable SYSLIB0050
@@ -862,10 +909,13 @@ namespace Il2CppInspector.Reflection
 
         public int GetArrayRank() => arrayRank;
 
-        public string[] GetEnumNames() => IsEnum ? DeclaredFields.Where(x => x.Name != "value__").Select(x => x.Name).ToArray() : throw new InvalidOperationException("Type is not an enumeration");
+        public string[] GetEnumNames() =>
+            IsEnum
+                ? DeclaredFields.Where(x => x.Name != "value__").Select(x => x.Name).ToArray()
+                : throw new InvalidOperationException("Type is not an enumeration");
 
         // The underlying type of an enumeration (int by default)
-        private readonly TypeRef enumUnderlyingTypeReference = null;
+        private readonly TypeRef enumUnderlyingTypeReference;
 
         public TypeInfo GetEnumUnderlyingType()
         {
@@ -875,7 +925,9 @@ namespace Il2CppInspector.Reflection
         }
 
         public Array GetEnumValues() =>
-            IsEnum ? DeclaredFields.Where(x => x.Name != "value__").Select(x => x.DefaultValue).ToArray() : throw new InvalidOperationException("Type is not an enumeration");
+            IsEnum
+                ? DeclaredFields.Where(x => x.Name != "value__").Select(x => x.DefaultValue).ToArray()
+                : throw new InvalidOperationException("Type is not an enumeration");
 
         // Initialize type from TypeDef using specified index in metadata
         public TypeInfo(int typeIndex, Assembly owner)
@@ -884,7 +936,7 @@ namespace Il2CppInspector.Reflection
             var pkg = Assembly.Model.Package;
 
             definitionIndex = typeIndex;
-            Sizes = pkg.TypeDefinitionSizes[typeIndex];
+            sizes = pkg.TypeDefinitionSizes[typeIndex];
             MetadataToken = (int)Definition.Token;
             Index = typeIndex;
             Namespace = Regex.Replace(pkg.Strings[Definition.NamespaceIndex], @"[^A-Za-z0-9_\-\.<>{}]", "");
@@ -903,12 +955,14 @@ namespace Il2CppInspector.Reflection
             if (Definition.GenericContainerIndex >= 0)
             {
                 IsGenericType = true;
-                IsGenericParameter = false;
 
                 // Store the generic type parameters for later instantiation
                 var container = pkg.GenericContainers[Definition.GenericContainerIndex];
 
-                genericArguments = Enumerable.Range((int)container.GenericParameterStart, container.TypeArgc).Select(index => Assembly.Model.GetGenericParameterType(index)).ToArray();
+                genericArguments = Enumerable
+                    .Range((int)container.GenericParameterStart, container.TypeArgc)
+                    .Select(index => Assembly.Model.GetGenericParameterType(index))
+                    .ToArray();
                 genericTypeInstances = new Dictionary<TypeInfo[], TypeInfo>(new TypeArgumentsComparer()) { [genericArguments] = this };
             }
 
@@ -927,16 +981,13 @@ namespace Il2CppInspector.Reflection
                 enumUnderlyingTypeReference = TypeRef.FromReferenceIndex(Assembly.Model, enumUnderlyingTypeIndex);
             }
 
-            // Pass-by-reference type
-            // NOTE: This should actually always evaluate to false in the current implementation
-            // This field is no longer present in metadata v27
-            // IsByRef = Index == Definition.byrefTypeIndex;
-            IsByRef = false;
-
             // Add all implemented interfaces
             implementedInterfaceReferences = new TypeRef[Definition.InterfacesCount];
             for (var i = 0; i < Definition.InterfacesCount; i++)
-                implementedInterfaceReferences[i] = TypeRef.FromReferenceIndex(Assembly.Model, pkg.InterfaceUsageIndices[Definition.InterfacesIndex + i]);
+                implementedInterfaceReferences[i] = TypeRef.FromReferenceIndex(
+                    Assembly.Model,
+                    pkg.InterfaceUsageIndices[Definition.InterfacesIndex + i]
+                );
 
             // Add all nested types
             declaredNestedTypes = new TypeRef[Definition.NestedTypeCount];
@@ -981,7 +1032,10 @@ namespace Il2CppInspector.Reflection
 
                 // Find setter with no matching getter
                 if (p.Name.Contains(".get_"))
-                    if (pairedEip.FirstOrDefault(pe => pe.get == null && pe.set.Name == p.Name.Replace(".get_", ".set_")) is (MethodInfo get, MethodInfo set) method)
+                    if (
+                        pairedEip.FirstOrDefault(pe => pe.get == null && pe.set.Name == p.Name.Replace(".get_", ".set_")) is
+                        (MethodInfo get, MethodInfo set) method
+                    )
                     {
                         pairedEip.Remove(method);
                         pairedEip.Add((p, method.set));
@@ -991,7 +1045,10 @@ namespace Il2CppInspector.Reflection
 
                 // Find getter with no matching setter
                 if (p.Name.Contains(".set_"))
-                    if (pairedEip.FirstOrDefault(pe => pe.set == null && pe.get.Name == p.Name.Replace(".set_", ".get_")) is (MethodInfo get, MethodInfo set) method)
+                    if (
+                        pairedEip.FirstOrDefault(pe => pe.set == null && pe.get.Name == p.Name.Replace(".set_", ".get_")) is
+                        (MethodInfo get, MethodInfo set) method
+                    )
                     {
                         pairedEip.Remove(method);
                         pairedEip.Add((method.get, p));
@@ -1031,7 +1088,6 @@ namespace Il2CppInspector.Reflection
             Name = genericTypeDefinition.BaseName; // use BaseName to exclude the type parameters so we can supply our own
             MemberType = genericTypeDefinition.MemberType;
 
-            IsGenericParameter = false;
             IsGenericType = true;
 
             genericArguments = genericArgs;
@@ -1053,8 +1109,7 @@ namespace Il2CppInspector.Reflection
                 throw new ArgumentException("The number of generic arguments provided does not match the generic type definition.");
             }
 
-            TypeInfo result;
-            if (genericTypeInstances.TryGetValue(typeArguments, out result))
+            if (genericTypeInstances.TryGetValue(typeArguments, out var result))
                 return result;
             result = new TypeInfo(this, typeArguments);
             genericTypeInstances[typeArguments] = result;
@@ -1107,19 +1162,18 @@ namespace Il2CppInspector.Reflection
             // Type constraints
             genericParameterConstraints = new TypeRef[param.ConstraintsCount];
             for (int c = 0; c < param.ConstraintsCount; c++)
-                genericParameterConstraints[c] = TypeRef.FromReferenceIndex(Assembly.Model, Assembly.Model.Package.GenericConstraintIndices[param.ConstraintsStart + c]);
-
-            // Base type of object (set by default)
-            // TODO: ImplementedInterfaces should be set to interface types constraints
+                genericParameterConstraints[c] = TypeRef.FromReferenceIndex(
+                    Assembly.Model,
+                    Assembly.Model.Package.GenericConstraintIndices[param.ConstraintsStart + c]
+                );
 
             // Name of parameter
             Name = Assembly.Model.Package.Strings[param.NameIndex];
 
             // Position
-            GenericParameterPosition = param.Num;
+            genericParameterPosition = param.Num;
 
             IsGenericParameter = true;
-            IsGenericType = false;
         }
 
         // Initialize a type that is a generic parameter of a generic method
@@ -1159,27 +1213,16 @@ namespace Il2CppInspector.Reflection
         public TypeInfo MakeArrayType(int rank = 1)
         {
             generatedArrayTypes ??= [];
-            TypeInfo type;
-            if (generatedArrayTypes.TryGetValue(rank, out type))
+            if (generatedArrayTypes.TryGetValue(rank, out var type))
                 return type;
             type = new TypeInfo(this, rank);
             generatedArrayTypes[rank] = type;
             return type;
         }
 
-        public TypeInfo MakeByRefType()
-        {
-            if (generatedByRefType == null)
-                generatedByRefType = new TypeInfo(this, isPointer: false);
-            return generatedByRefType;
-        }
+        public TypeInfo MakeByRefType() => generatedByRefType ??= new TypeInfo(this, isPointer: false);
 
-        public TypeInfo MakePointerType()
-        {
-            if (generatedPointerType == null)
-                generatedPointerType = new TypeInfo(this, isPointer: true);
-            return generatedPointerType;
-        }
+        public TypeInfo MakePointerType() => generatedPointerType ??= new TypeInfo(this, isPointer: true);
 
         // Get all the other types directly referenced by this type (single level depth; no recursion)
         public List<TypeInfo> GetAllTypeReferences()
@@ -1360,7 +1403,9 @@ namespace Il2CppInspector.Reflection
                 // Find nearest ancestor base method which has us as a generic type parameter
                 var method = DeclaringMethod
                     .DeclaringType.BaseType.GetAllMethods()
-                    .FirstOrDefault(m => m.IsHideBySig && m.IsVirtual && DeclaringMethod.SignatureEquals(m) && m.GetGenericArguments().Any(p => p.Name == Name));
+                    .FirstOrDefault(m =>
+                        m.IsHideBySig && m.IsVirtual && DeclaringMethod.SignatureEquals(m) && m.GetGenericArguments().Any(p => p.Name == Name)
+                    );
 
                 // Stop if we are inherited from a base method
                 if (method != null)
@@ -1370,12 +1415,22 @@ namespace Il2CppInspector.Reflection
             var constraintList = typeConstraints.Where(c => c.FullName != "System.ValueType").Select(c => c.GetScopedCSharpName(scope)).ToList();
 
             // struct or class must be the first constraint specified
-            if ((GenericParameterAttributes & GenericParameterAttributes.NotNullableValueTypeConstraint) == GenericParameterAttributes.NotNullableValueTypeConstraint)
+            if (
+                (GenericParameterAttributes & GenericParameterAttributes.NotNullableValueTypeConstraint)
+                == GenericParameterAttributes.NotNullableValueTypeConstraint
+            )
                 constraintList.Insert(0, "struct");
-            if ((GenericParameterAttributes & GenericParameterAttributes.ReferenceTypeConstraint) == GenericParameterAttributes.ReferenceTypeConstraint)
+            if (
+                (GenericParameterAttributes & GenericParameterAttributes.ReferenceTypeConstraint)
+                == GenericParameterAttributes.ReferenceTypeConstraint
+            )
                 constraintList.Insert(0, "class");
 
-            if ((GenericParameterAttributes & GenericParameterAttributes.DefaultConstructorConstraint) == GenericParameterAttributes.DefaultConstructorConstraint && !constraintList.Contains("struct"))
+            if (
+                (GenericParameterAttributes & GenericParameterAttributes.DefaultConstructorConstraint)
+                    == GenericParameterAttributes.DefaultConstructorConstraint
+                && !constraintList.Contains("struct")
+            )
                 // new() must be the last constraint specified
                 constraintList.Add("new()");
 

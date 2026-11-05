@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -14,7 +14,7 @@ namespace Il2CppInspector
         Unknown,
     }
 
-    // A code file function export
+    // A code file symbol
     public class Symbol
     {
         public ulong VirtualAddress { get; set; }

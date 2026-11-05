@@ -1,4 +1,4 @@
-﻿using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using VersionedSerialization.Generator.Models;
@@ -13,8 +13,6 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        //Debugger.Launch();
-
         var valueProvider = context
             .SyntaxProvider.ForAttributeWithMetadataName(
                 Constants.VersionedStructAttribute,
@@ -22,7 +20,10 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
                 static (context, _) => (ContextClass: (TypeDeclarationSyntax)context.TargetNode, context.SemanticModel)
             )
             .Combine(context.CompilationProvider)
-            .Select(static (tuple, cancellationToken) => ParseSerializationInfo(tuple.Left.ContextClass, tuple.Left.SemanticModel, tuple.Right, cancellationToken))
+            .Select(
+                static (tuple, cancellationToken) =>
+                    ParseSerializationInfo(tuple.Left.ContextClass, tuple.Left.SemanticModel, tuple.Right, cancellationToken)
+            )
             .WithTrackingName(nameof(ObjectSerializationGenerator));
 
         context.RegisterSourceOutput(valueProvider, EmitCode);
@@ -121,7 +122,9 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
 
     private static void GenerateReadMethod(CodeGenerator generator, ObjectSerializationInfo info)
     {
-        generator.EnterScope("public void Read<TReader>(ref Reader<TReader> reader, in StructVersion version = default) where TReader : IReader, allows ref struct");
+        generator.EnterScope(
+            "public void Read<TReader>(ref Reader<TReader> reader, in StructVersion version = default) where TReader : IReader, allows ref struct"
+        );
 
         if (info.HasBaseType)
             generator.AppendLine("base.Read(ref reader, in version);");
@@ -133,14 +136,14 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
 
             generator.EnterScope();
             generator.AppendLine(property.Type.NeedsAssignmentToMember() ? $"this.{property.Name} = {property.ReadMethod}" : property.ReadMethod);
-
             generator.LeaveScope();
         }
 
         generator.LeaveScope();
     }
 
-    private static string GetVersionIdentifier(StructVersion version) => $"V{version.Major}_{version.Minor}{(version.Tag == null ? "" : $"_{version.Tag}")}";
+    private static string GetVersionIdentifier(StructVersion version) =>
+        $"V{version.Major}_{version.Minor}{(version.Tag == null ? "" : $"_{version.Tag}")}";
 
     private static void GenerateVersionCondition(ImmutableEquatableArray<VersionCondition> conditions, CodeGenerator generator)
     {
@@ -183,12 +186,16 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
         generator.AppendLine(")");
     }
 
-    private static ObjectSerializationInfo ParseSerializationInfo(TypeDeclarationSyntax contextClass, SemanticModel model, Compilation compilation, CancellationToken cancellationToken)
+    private static ObjectSerializationInfo ParseSerializationInfo(
+        TypeDeclarationSyntax contextClass,
+        SemanticModel model,
+        Compilation compilation,
+        CancellationToken cancellationToken
+    )
     {
         var classSymbol = model.GetDeclaredSymbol(contextClass, cancellationToken) ?? throw new InvalidOperationException();
         var classIsPublic = classSymbol.DeclaredAccessibility == Accessibility.Public;
 
-        //var versionedStructAttribute = compilation.GetTypeByMetadataName(Constants.VersionedStructAttribute);
         var versionConditionAttribute = compilation.GetTypeByMetadataName(Constants.VersionConditionAttribute);
         var nativeIntegerAttribute = compilation.GetTypeByMetadataName(Constants.NativeIntegerAttribute);
         var inlineArrayAttribute = compilation.GetTypeByMetadataName(Constants.InlineArrayAttribute);
@@ -217,8 +224,6 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
             }
 
             var typeInfo = ParseType(type, inlineArrayAttribute);
-            string? readMethod = null;
-            string? sizeExpression = null;
 
             foreach (var attribute in member.GetAttributes())
             {
@@ -275,32 +280,32 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
 
                     var complexTypeName = typeInfo.ComplexTypeName == "" ? typeInfo.Type.GetTypeName() : typeInfo.ComplexTypeName;
 
-                    typeInfo = (nativeIntegerType, complexTypeName, typeInfo.IsArray);
+                    typeInfo = (nativeIntegerType, complexTypeName);
                 }
             }
 
             canGenerateSizeMethod &= typeInfo.Type != PropertyType.String;
 
-            if (readMethod == null)
+            string readMethod;
+            if (typeInfo.Type == PropertyType.None)
             {
-                if (typeInfo.Type == PropertyType.None)
-                {
-                    readMethod = $"reader.ReadVersionedObject<{typeInfo.ComplexTypeName}>(in version);";
-                }
-                else if (typeInfo.Type == PropertyType.Bytes)
-                {
-                    readMethod = $"reader.Read<byte>({member.Name});";
-                }
-                else
-                {
-                    readMethod = typeInfo.Type.IsSeperateMethod() ? $"reader.Read{typeInfo.Type.GetTypeName()}();" : $"reader.ReadPrimitive<{typeInfo.Type.GetTypeName()}>();";
+                readMethod = $"reader.ReadVersionedObject<{typeInfo.ComplexTypeName}>(in version);";
+            }
+            else if (typeInfo.Type == PropertyType.Bytes)
+            {
+                readMethod = $"reader.Read<byte>({member.Name});";
+            }
+            else
+            {
+                readMethod = typeInfo.Type.IsSeperateMethod()
+                    ? $"reader.Read{typeInfo.Type.GetTypeName()}();"
+                    : $"reader.ReadPrimitive<{typeInfo.Type.GetTypeName()}>();";
 
-                    if (typeInfo.ComplexTypeName != "")
-                        readMethod = $"({typeInfo.ComplexTypeName}){readMethod}";
-                }
+                if (typeInfo.ComplexTypeName != "")
+                    readMethod = $"({typeInfo.ComplexTypeName}){readMethod}";
             }
 
-            sizeExpression ??= typeInfo.Type switch
+            var sizeExpression = typeInfo.Type switch
             {
                 PropertyType.None => $"{typeInfo.ComplexTypeName}.StructSize(in version, in config)",
                 PropertyType.NativeInteger or PropertyType.UNativeInteger => "config.Is32Bit ? sizeof(uint) : sizeof(ulong)",
@@ -308,7 +313,9 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
                 _ => $"sizeof({typeInfo.Type.GetTypeName()})",
             };
 
-            properties.Add(new PropertySerializationInfo(member.Name, readMethod, sizeExpression, typeInfo.Type, versionConditions.ToImmutableEquatableArray()));
+            properties.Add(
+                new PropertySerializationInfo(member.Name, readMethod, sizeExpression, typeInfo.Type, versionConditions.ToImmutableEquatableArray())
+            );
         }
 
         var hasBaseType = false;
@@ -317,7 +324,10 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
             var objectSymbol = compilation.GetSpecialType(SpecialType.System_Object);
             var valueTypeSymbol = compilation.GetSpecialType(SpecialType.System_ValueType);
 
-            if (!SymbolEqualityComparer.Default.Equals(objectSymbol, classSymbol.BaseType) && !SymbolEqualityComparer.Default.Equals(valueTypeSymbol, classSymbol.BaseType))
+            if (
+                !SymbolEqualityComparer.Default.Equals(objectSymbol, classSymbol.BaseType)
+                && !SymbolEqualityComparer.Default.Equals(valueTypeSymbol, classSymbol.BaseType)
+            )
                 hasBaseType = true;
         }
 
@@ -332,18 +342,15 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
         );
     }
 
-    private static (PropertyType Type, string ComplexTypeName, bool IsArray) ParseType(ITypeSymbol typeSymbol, INamedTypeSymbol? inlineArraySymbol)
+    private static (PropertyType Type, string ComplexTypeName) ParseType(ITypeSymbol typeSymbol, INamedTypeSymbol? inlineArraySymbol)
     {
         switch (typeSymbol)
         {
             case IArrayTypeSymbol arrayTypeSymbol:
-            {
-                var elementType = ParseType(arrayTypeSymbol.ElementType, inlineArraySymbol);
-                return (elementType.Type, elementType.ComplexTypeName, true);
-            }
+                return ParseType(arrayTypeSymbol.ElementType, inlineArraySymbol);
             case INamedTypeSymbol { EnumUnderlyingType: not null } namedTypeSymbol:
                 var res = ParseType(namedTypeSymbol.EnumUnderlyingType, inlineArraySymbol);
-                return (res.Type, typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), false);
+                return (res.Type, typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
         }
 
         if (typeSymbol.SpecialType != SpecialType.None)
@@ -363,7 +370,7 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
                 _ => PropertyType.Unsupported,
             };
 
-            return (type, "", false);
+            return (type, "");
         }
 
         var complexType = typeSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -371,9 +378,9 @@ public sealed class ObjectSerializationGenerator : IIncrementalGenerator
         foreach (var attribute in typeSymbol.GetAttributes())
         {
             if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, inlineArraySymbol))
-                return (PropertyType.Bytes, complexType, false);
+                return (PropertyType.Bytes, complexType);
         }
 
-        return (PropertyType.None, complexType, false);
+        return (PropertyType.None, complexType);
     }
 }

@@ -12,18 +12,15 @@ namespace Il2CppInspector.Plugins
         public static GamePlugin Get(string gameId)
         {
             var parts = gameId?.Split('_');
-            if (
-                parts == null
-                || parts.Length != 4
-                || parts.Any(string.IsNullOrWhiteSpace)
-                || (!string.Equals(parts[3], "x.x.x", StringComparison.OrdinalIgnoreCase) && !Version.TryParse(parts[3], out _))
-            )
+            if (parts == null || parts.Length != 4 || parts.Any(string.IsNullOrWhiteSpace))
             {
                 throw new ArgumentException($"Available games: {string.Join(", ", Installed.Select(p => p.GameId))}");
             }
 
             return Installed.SingleOrDefault(p => string.Equals(p.GameId, gameId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new NotSupportedException($"No installed plugin supports {gameId}. Available games: {string.Join(", ", Installed.Select(p => p.GameId))}");
+                ?? throw new NotSupportedException(
+                    $"No installed plugin supports {gameId}. Available games: {string.Join(", ", Installed.Select(p => p.GameId))}"
+                );
         }
 
         internal static GamePlugin Select(string gameId, ReadOnlySpan<byte> metadata)
@@ -38,28 +35,31 @@ namespace Il2CppInspector.Plugins
 
                 return selected;
             }
-            GamePlugin match = null;
+            List<GamePlugin> matches = [];
             foreach (var plugin in Installed)
             {
-                if (!plugin.Matches(metadata))
+                if (plugin.Matches(metadata))
                 {
-                    continue;
+                    matches.Add(plugin);
                 }
-
-                if (match != null)
-                {
-                    throw new InvalidOperationException("Multiple game plugins match this metadata; specify --game with an installed game ID.");
-                }
-
-                match = plugin;
             }
-            return match;
+
+            return matches.Count switch
+            {
+                0 => null,
+                1 => matches[0],
+                _ => throw new InvalidOperationException(
+                    $"Multiple game plugins match this metadata ({string.Join(", ", matches.Select(static p => p.GameId))}); specify --game <GameId>."
+                ),
+            };
         }
 
         private static IReadOnlyList<GamePlugin> Discover()
         {
             var assemblies = new HashSet<Assembly>(
-                AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.IsDynamic && a.GetName().Name.StartsWith("Il2CppInspector.Plugin.", StringComparison.Ordinal))
+                AppDomain
+                    .CurrentDomain.GetAssemblies()
+                    .Where(a => !a.IsDynamic && a.GetName().Name.StartsWith("Il2CppInspector.Plugin.", StringComparison.Ordinal))
             );
             foreach (var directory in new[] { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "plugins") })
             {
@@ -69,13 +69,19 @@ namespace Il2CppInspector.Plugins
                 }
 
                 var search = directory == AppContext.BaseDirectory ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories;
-                foreach (var path in Directory.EnumerateFiles(directory, "Il2CppInspector.Plugin.*.dll", search).OrderBy(p => p, StringComparer.Ordinal))
+                foreach (
+                    var path in Directory.EnumerateFiles(directory, "Il2CppInspector.Plugin.*.dll", search).OrderBy(p => p, StringComparer.Ordinal)
+                )
                 {
                     var name = AssemblyName.GetAssemblyName(path);
                     var assembly = assemblies.FirstOrDefault(a => AssemblyName.ReferenceMatchesDefinition(a.GetName(), name));
                     if (assembly == null)
                     {
-                        var loader = PluginLoader.CreateFromAssemblyFile(Path.GetFullPath(path), sharedTypes: [typeof(GamePlugin)], configure: config => config.PreferSharedTypes = true);
+                        var loader = PluginLoader.CreateFromAssemblyFile(
+                            Path.GetFullPath(path),
+                            sharedTypes: [typeof(GamePlugin)],
+                            configure: config => config.PreferSharedTypes = true
+                        );
                         loaders.Add(loader);
                         assembly = loader.LoadDefaultAssembly();
                     }

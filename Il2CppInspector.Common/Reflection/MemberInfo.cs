@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2019 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -10,13 +10,14 @@ namespace Il2CppInspector.Reflection
 {
     public abstract class MemberInfo
     {
-        // Assembly that this member is defined in. Only set when MemberType == TypeInfo
+        // Assembly that this member is defined in
         public Assembly Assembly { get; protected set; }
 
         // Custom attributes for this member
         public abstract IEnumerable<CustomAttributeData> CustomAttributes { get; }
 
-        public CustomAttributeData[] GetCustomAttributes(string fullTypeName) => CustomAttributes.Where(a => a.AttributeType.FullName == fullTypeName).ToArray();
+        public CustomAttributeData[] GetCustomAttributes(string fullTypeName) =>
+            CustomAttributes.Where(a => a.AttributeType.FullName == fullTypeName).ToArray();
 
         // Type that this type is declared in for nested types
         public virtual TypeInfo DeclaringType { get; private set; }

@@ -1,4 +1,4 @@
-﻿// Copyright 2020 Robert Xiao - https://robertxiao.ca/
+// Copyright 2020 Robert Xiao - https://robertxiao.ca/
 // Copyright (c) 2020-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 // Copyright (c) 2023 LukeFZ https://github.com/LukeFZ
 // All rights reserved
@@ -21,7 +21,8 @@ namespace Il2CppInspector.Outputs
          * which makes decompilation a bit unpleasant due to it only ever checking the lower 32 bits.
          * The better array size type is a union of the actual size (int32_t) and the actual value (uintptr_t) which should hopefully improve decompilation.
          */
-        private readonly bool _useBetterArraySize = model.UnityVersion.CompareTo("2017.2.1") >= 0 && model.Package.BinaryImage.Bits == 64 && useBetterArraySize;
+        private readonly bool _useBetterArraySize =
+            model.UnityVersion.CompareTo("2017.2.1") >= 0 && model.Package.BinaryImage.Bits == 64 && useBetterArraySize;
 
         private StreamWriter _writer;
 
@@ -197,9 +198,7 @@ namespace Il2CppInspector.Outputs
                 {
                     var fnName = UnityHeaders.GetFunctionNameFromAPILine(line);
 
-                    if (string.IsNullOrEmpty(fnName))
-                        _writer.WriteLine(line);
-                    else if (_model.AvailableAPIs.ContainsKey(fnName))
+                    if (string.IsNullOrEmpty(fnName) || _model.AvailableAPIs.ContainsKey(fnName))
                         _writer.WriteLine(line);
                 }
             }
@@ -222,62 +221,74 @@ namespace Il2CppInspector.Outputs
 
                 foreach (var export in exports)
                 {
-                    var offset = _model.Package.Metadata.HasGameAdapter ? export.Value - _model.Package.BinaryImage.ImageBase : _model.Package.BinaryImage.MapVATR(export.Value);
+                    var offset = _model.Package.Metadata.HasGameAdapter
+                        ? export.Value - _model.Package.BinaryImage.ImageBase
+                        : _model.Package.BinaryImage.MapVATR(export.Value);
                     writeCode($"#define {export.Key}_ptr 0x{offset:X8}");
                 }
             }
 
-            // Write application type definition addresses to il2cpp-types-ptr.h
-            var il2cppTypeInfoFile = Path.Combine(srcDataPath, "il2cpp-types-ptr.h");
-
-            using var fs3 = new FileStream(il2cppTypeInfoFile, FileMode.Create);
-            _writer = new StreamWriter(fs3, Encoding.ASCII);
-
-            using (_writer)
-            {
-                writeHeader();
-                writeSectionHeader("IL2CPP application-specific type definition addresses");
-
-                foreach (var type in (_model.Package.Metadata.HasGameAdapter ? Enumerable.Empty<AppType>() : _model.Types.Values).Where(t => t.TypeClassAddress != 0xffffffff_ffffffff))
-                {
-                    writeCode($"DO_TYPEDEF(0x{type.TypeClassAddress - _model.Package.BinaryImage.ImageBase:X8}, {type.Name});");
-                }
-            }
-
-            // Write method pointers and signatures to il2cpp-functions.h
-            var methodFile = Path.Combine(srcDataPath, "il2cpp-functions.h");
-
-            using var fs4 = new FileStream(methodFile, FileMode.Create);
-            _writer = new StreamWriter(fs4, Encoding.ASCII);
-
-            using (_writer)
-            {
-                writeHeader();
-                writeSectionHeader("IL2CPP application-specific method definition addresses and signatures");
-
-                writeCode("using namespace app;");
-                writeLine("");
-
-                foreach (var method in _model.Package.Metadata.HasGameAdapter ? Enumerable.Empty<AppMethod>() : _model.Methods.Values)
-                {
-                    if (method.HasCompiledCode)
-                    {
-                        var arguments = string.Join(", ", method.CppFnPtrType.Arguments.Select(a => a.Type.Name + " " + (a.Name == "this" ? "__this" : a.Name)));
-
-                        writeCode(
-                            $"DO_APP_FUNC(0x{method.MethodCodeAddress - _model.Package.BinaryImage.ImageBase:X8}, {method.CppFnPtrType.ReturnType.Name}, "
-                                + $"{method.CppFnPtrType.Name}, ({arguments}));"
-                        );
-                    }
-
-                    if (method.HasMethodInfo)
-                    {
-                        writeCode($"DO_APP_FUNC_METHODINFO(0x{method.MethodInfoPtrAddress - _model.Package.BinaryImage.ImageBase:X8}, {method.CppFnPtrType.Name}__MethodInfo);");
-                    }
-                }
-            }
             if (_model.Package.Metadata.HasGameAdapter)
-                WriteGameApplicationPointers(srcDataPath);
+            {
+                WriteApplicationPointers(srcDataPath);
+            }
+            else
+            {
+                // Write application type definition addresses to il2cpp-types-ptr.h
+                var il2cppTypeInfoFile = Path.Combine(srcDataPath, "il2cpp-types-ptr.h");
+
+                using var fs3 = new FileStream(il2cppTypeInfoFile, FileMode.Create);
+                _writer = new StreamWriter(fs3, Encoding.ASCII);
+
+                using (_writer)
+                {
+                    writeHeader();
+                    writeSectionHeader("IL2CPP application-specific type definition addresses");
+
+                    foreach (var type in _model.Types.Values.Where(t => t.TypeClassAddress != 0xffffffff_ffffffff))
+                    {
+                        writeCode($"DO_TYPEDEF(0x{type.TypeClassAddress - _model.Package.BinaryImage.ImageBase:X8}, {type.Name});");
+                    }
+                }
+
+                // Write method pointers and signatures to il2cpp-functions.h
+                var methodFile = Path.Combine(srcDataPath, "il2cpp-functions.h");
+
+                using var fs4 = new FileStream(methodFile, FileMode.Create);
+                _writer = new StreamWriter(fs4, Encoding.ASCII);
+
+                using (_writer)
+                {
+                    writeHeader();
+                    writeSectionHeader("IL2CPP application-specific method definition addresses and signatures");
+
+                    writeCode("using namespace app;");
+                    writeLine("");
+
+                    foreach (var method in _model.Methods.Values)
+                    {
+                        if (method.HasCompiledCode)
+                        {
+                            var arguments = string.Join(
+                                ", ",
+                                method.CppFnPtrType.Arguments.Select(a => a.Type.Name + " " + (a.Name == "this" ? "__this" : a.Name))
+                            );
+
+                            writeCode(
+                                $"DO_APP_FUNC(0x{method.MethodCodeAddress - _model.Package.BinaryImage.ImageBase:X8}, {method.CppFnPtrType.ReturnType.Name}, "
+                                    + $"{method.CppFnPtrType.Name}, ({arguments}));"
+                            );
+                        }
+
+                        if (method.HasMethodInfo)
+                        {
+                            writeCode(
+                                $"DO_APP_FUNC_METHODINFO(0x{method.MethodInfoPtrAddress - _model.Package.BinaryImage.ImageBase:X8}, {method.CppFnPtrType.Name}__MethodInfo);"
+                            );
+                        }
+                    }
+                }
+            }
 
             // Write metadata version
             var versionFile = Path.Combine(srcDataPath, "il2cpp-metadata-version.h");
@@ -302,15 +313,21 @@ namespace Il2CppInspector.Outputs
             File.WriteAllText(Path.Combine(srcFxPath, "pch-il2cpp.h"), Resources.Cpp_PCHIl2CppH);
 
             // Write user code without overwriting existing code
-            void WriteIfNotExists(string path, string contents)
+            static void WriteIfNotExists(string path, string contents)
             {
                 if (!File.Exists(path))
                     File.WriteAllText(path, contents);
             }
 
             var main = Resources.Cpp_MainCpp;
-            if (_model.Package.Metadata.HasGameAdapter && (!_model.AvailableAPIs.ContainsKey("il2cpp_thread_attach") || !_model.AvailableAPIs.ContainsKey("il2cpp_domain_get")))
-                main = main.Replace("il2cpp_thread_attach(il2cpp_domain_get());", "// Resolve thread attachment before invoking managed methods in this build.");
+            if (
+                _model.Package.Metadata.HasGameAdapter
+                && (!_model.AvailableAPIs.ContainsKey("il2cpp_thread_attach") || !_model.AvailableAPIs.ContainsKey("il2cpp_domain_get"))
+            )
+                main = main.Replace(
+                    "il2cpp_thread_attach(il2cpp_domain_get());",
+                    "// Resolve thread attachment before invoking managed methods in this build."
+                );
             WriteIfNotExists(Path.Combine(srcUserPath, "main.cpp"), main);
             WriteIfNotExists(Path.Combine(srcUserPath, "main.h"), Resources.Cpp_MainH);
 
@@ -326,7 +343,10 @@ namespace Il2CppInspector.Outputs
             var guid3 = Guid.NewGuid();
             var filtersFile = projectFile + ".filters";
 
-            var filters = Resources.CppProjFilters.Replace("%GUID1%", guid1.ToString()).Replace("%GUID2%", guid2.ToString()).Replace("%GUID3%", guid3.ToString());
+            var filters = Resources
+                .CppProjFilters.Replace("%GUID1%", guid1.ToString())
+                .Replace("%GUID2%", guid2.ToString())
+                .Replace("%GUID3%", guid3.ToString());
 
             WriteIfNotExists(Path.Combine(projectPath, filtersFile), filters);
 
@@ -341,8 +361,6 @@ namespace Il2CppInspector.Outputs
 
             WriteIfNotExists(Path.Combine(projectPath, solutionFile), sln);
         }
-
-        internal void WriteGameApplicationPointers(string path) => WriteApplicationPointers(path);
 
         internal void WriteApplicationPointers(string path)
         {
@@ -359,7 +377,9 @@ namespace Il2CppInspector.Outputs
                 foreach (var usage in _model.Package.MetadataUsages.Where(u => u.Type is MetadataUsageType.MethodDef or MetadataUsageType.MethodRef))
                 {
                     var method = _model.Methods[_model.TypeModel.GetMetadataUsageMethod(usage)];
-                    functions.WriteLine($"DO_APP_FUNC_METHODINFO(0x{usage.VirtualAddress - _model.Image.ImageBase:X8}, {method.ToMangledMethodInfoString()});");
+                    functions.WriteLine(
+                        $"DO_APP_FUNC_METHODINFO(0x{usage.VirtualAddress - _model.Image.ImageBase:X8}, {method.ToMangledMethodInfoString()});"
+                    );
                 }
             }
             using var types = new StreamWriter(Path.Combine(path, "il2cpp-types-ptr.h"), false, Encoding.UTF8);
@@ -426,7 +446,6 @@ namespace Il2CppInspector.Outputs
                 text = MsvcAlignRegex().Replace(text, @"__attribute__((aligned($1)))");
 
             var lines = text.Replace("\r", "").Split('\n');
-            //var cleanLines = lines.Select(s => s.ToEscapedString()); Not sure if this is necessary? maybe for some obfuscated assemblies, but those would just fail on other steps
 
             foreach (var line in lines)
                 writeLine(line);

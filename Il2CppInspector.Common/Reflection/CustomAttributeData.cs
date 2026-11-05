@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
 
     All rights reserved.
@@ -22,7 +22,6 @@ namespace Il2CppInspector.Reflection
         public CustomAttributeCtor CtorInfo { get; set; }
 
         // Pre-v29 Properties used for stub Attributes
-
         public (ulong Start, ulong End) VirtualAddress =>
             CtorInfo != null
                 ? (0, 0)
@@ -40,7 +39,8 @@ namespace Il2CppInspector.Reflection
         public override string ToString() => "[" + AttributeType.FullName + "]";
 
         // Get the machine code of the C++ function
-        public byte[] GetMethodBody() => Model.Package.BinaryImage.ReadMappedBytes(VirtualAddress.Start, (int)(VirtualAddress.End - VirtualAddress.Start));
+        public byte[] GetMethodBody() =>
+            Model.Package.BinaryImage.ReadMappedBytes(VirtualAddress.Start, (int)(VirtualAddress.End - VirtualAddress.Start));
 
         public IEnumerable<TypeInfo> GetAllTypeReferences()
         {
@@ -57,8 +57,6 @@ namespace Il2CppInspector.Reflection
                 foreach (var typeRef in GetTypeReferences(CtorInfo.Properties))
                     yield return typeRef;
             }
-
-            yield break;
 
             static IEnumerable<TypeInfo> GetTypeReferences(IEnumerable<CustomAttributeArgument> arguments)
             {
@@ -88,7 +86,7 @@ namespace Il2CppInspector.Reflection
 
             var pkg = asm.Model.Package;
 
-            // Attribute type ranges weren't included before v21 (customASttributeGenerators was though)
+            // Attribute type ranges weren't included before v21 (customAttributeGenerators was though)
             if (pkg.Version < MetadataVersions.V210)
                 yield break;
 
@@ -152,13 +150,17 @@ namespace Il2CppInspector.Reflection
             return index < 0 ? Array.Empty<CustomAttributeData>() : getCustomAttributes(asm, index).ToList();
         }
 
-        public static IList<CustomAttributeData> GetCustomAttributes(Assembly asm) => GetCustomAttributes(asm, asm.MetadataToken, asm.AssemblyDefinition.CustomAttributeIndex);
+        public static IList<CustomAttributeData> GetCustomAttributes(Assembly asm) =>
+            GetCustomAttributes(asm, asm.MetadataToken, asm.AssemblyDefinition.CustomAttributeIndex);
 
-        public static IList<CustomAttributeData> GetCustomAttributes(EventInfo evt) => GetCustomAttributes(evt.Assembly, evt.MetadataToken, evt.Definition.CustomAttributeIndex);
+        public static IList<CustomAttributeData> GetCustomAttributes(EventInfo evt) =>
+            GetCustomAttributes(evt.Assembly, evt.MetadataToken, evt.Definition.CustomAttributeIndex);
 
-        public static IList<CustomAttributeData> GetCustomAttributes(FieldInfo field) => GetCustomAttributes(field.Assembly, field.MetadataToken, field.Definition.CustomAttributeIndex);
+        public static IList<CustomAttributeData> GetCustomAttributes(FieldInfo field) =>
+            GetCustomAttributes(field.Assembly, field.MetadataToken, field.Definition.CustomAttributeIndex);
 
-        public static IList<CustomAttributeData> GetCustomAttributes(MethodBase method) => GetCustomAttributes(method.Assembly, method.MetadataToken, method.Definition.CustomAttributeIndex);
+        public static IList<CustomAttributeData> GetCustomAttributes(MethodBase method) =>
+            GetCustomAttributes(method.Assembly, method.MetadataToken, method.Definition.CustomAttributeIndex);
 
         public static IList<CustomAttributeData> GetCustomAttributes(ParameterInfo param) =>
             GetCustomAttributes(param.DeclaringMethod.Assembly, param.MetadataToken, param.Definition.CustomAttributeIndex);

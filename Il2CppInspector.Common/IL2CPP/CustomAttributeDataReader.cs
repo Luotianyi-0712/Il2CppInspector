@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using Il2CppInspector.Next;
 using Il2CppInspector.Next.BinaryMetadata;
 using Il2CppInspector.Next.Metadata;
@@ -13,7 +13,6 @@ namespace Il2CppInspector
         private readonly Assembly _assembly;
         private readonly BinaryObjectStreamReader _data;
 
-        private readonly uint _start;
         private readonly uint _end;
 
         private readonly long _ctorBufferStart;
@@ -21,16 +20,21 @@ namespace Il2CppInspector
 
         public uint Count { get; }
 
-        public CustomAttributeDataReader(Il2CppInspector inspector, Assembly assembly, BinaryObjectStreamReader data, uint startOffset, uint endOffset)
+        public CustomAttributeDataReader(
+            Il2CppInspector inspector,
+            Assembly assembly,
+            BinaryObjectStreamReader data,
+            uint startOffset,
+            uint endOffset
+        )
         {
             _inspector = inspector;
             _assembly = assembly;
             _data = data;
 
-            _start = startOffset;
             _end = endOffset;
 
-            data.Position = _start;
+            data.Position = startOffset;
             Count = data.ReadCompressedUInt32();
 
             _ctorBufferStart = data.Position;
@@ -124,24 +128,26 @@ namespace Il2CppInspector
                 case Il2CppType type:
                     return _assembly.Model.TypesByReferenceIndex[_inspector.TypeReferences.IndexOf(type)];
                 case BlobReader.ConstantBlobArray blobArray:
-                {
-                    var arrValue = new CustomAttributeArgument
+                    return new CustomAttributeArgument
                     {
                         Type = ConvertTypeDef(blobArray.ArrayTypeDef, blobArray.ArrayTypeEnum),
                         Value = blobArray
-                            .Elements.Select(blobElem => new CustomAttributeArgument { Type = ConvertTypeDef(blobElem.TypeDef, blobElem.TypeEnum), Value = ConvertAttributeValue(blobElem.Value) })
+                            .Elements.Select(blobElem => new CustomAttributeArgument
+                            {
+                                Type = ConvertTypeDef(blobElem.TypeDef, blobElem.TypeEnum),
+                                Value = ConvertAttributeValue(blobElem.Value),
+                            })
                             .ToArray(),
                     };
-
-                    return arrValue;
-                }
                 default:
                     return value;
             }
         }
 
         private TypeInfo ConvertTypeDef(Il2CppTypeDefinition typeDef, Il2CppTypeEnum type) =>
-            typeDef.IsValid ? _assembly.Model.TypesByDefinitionIndex[_inspector.TypeDefinitions.IndexOf(typeDef)] : _assembly.Model.GetTypeDefinitionFromTypeEnum(type);
+            typeDef.IsValid
+                ? _assembly.Model.TypesByDefinitionIndex[_inspector.TypeDefinitions.IndexOf(typeDef)]
+                : _assembly.Model.GetTypeDefinitionFromTypeEnum(type);
 
         private (TypeInfo, int) ReadCustomAttributeNamedArgumentClassAndIndex(TypeInfo attrInfo)
         {
@@ -152,7 +158,10 @@ namespace Il2CppInspector
             memberIndex = -(memberIndex + 1);
 
             var typeDefIndex = _data.ReadCompressedUInt32();
-            var typeInfo = _assembly.Model.Package.Version >= MetadataVersions.V1040 ? _assembly.Model.TypesByReferenceIndex[typeDefIndex] : _assembly.Model.TypesByDefinitionIndex[typeDefIndex];
+            var typeInfo =
+                _assembly.Model.Package.Version >= MetadataVersions.V1040
+                    ? _assembly.Model.TypesByReferenceIndex[typeDefIndex]
+                    : _assembly.Model.TypesByDefinitionIndex[typeDefIndex];
 
             return (typeInfo, memberIndex);
         }

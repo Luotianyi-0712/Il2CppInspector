@@ -1,4 +1,4 @@
-﻿/*
+/*
     Copyright 2017-2021 Katy Coe - http://www.djkaty.com - https://github.com/djkaty
     Copyright 2020 Robert Xiao - https://robertxiao.ca
 
@@ -15,7 +15,7 @@ namespace Il2CppInspector.Reflection
         private TypeModel model;
         private int referenceIndex = -1;
         private int definitionIndex = -1;
-        private TypeInfo typeInfo = null;
+        private TypeInfo typeInfo;
 
         private TypeRef() { }
 
